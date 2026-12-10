@@ -30,10 +30,7 @@ export function calculateClosingBalance(input: {
   bankPaid: Prisma.Decimal;
 }) {
   const paid = input.cashPaid.add(input.bankPaid);
-  const available = input.salaryEarned.add(input.openingBalance.isNegative() ? input.openingBalance.abs() : 0);
-  if (paid.greaterThan(available)) {
-    throw new BadRequestException("Cash and bank payout cannot exceed salary plus salary previously held for this worker.");
-  }
+  // Any payout above earned and held salary becomes an advance owed by the worker.
   const closingBalance = input.openingBalance.add(input.newAdvance).sub(input.salaryEarned.sub(paid));
   if (closingBalance.greaterThan(maxStoredAmount) || closingBalance.lessThan(maxStoredAmount.negated())) {
     throw new BadRequestException("The resulting advance balance exceeds the supported amount range.");

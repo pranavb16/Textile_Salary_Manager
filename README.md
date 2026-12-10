@@ -62,3 +62,5 @@ npm test
 ```
 
 These commands require the workspace dependencies on the host. The Docker workflow installs its own locked dependencies in the containers.
+
+To run only the payroll specs, use `npm run test:payroll`. This builds the shared contracts, generates the Prisma client, and runs the specs with Jest. Use `npm run test:startup` for startup checks only; payroll `.spec.ts` files require Jest and cannot run through Node's startup test command.

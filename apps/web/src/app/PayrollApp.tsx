@@ -14,7 +14,8 @@ import type { FieldErrors, Form, FormField, RecordRow, Employee, Unit } from "..
 
 const currentDate = new Date();
 const monthNow = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}`;
-const emptyForm: Form = { employeeId: "", isMender: false, mendingMetres: "", mendingRate: "", totalDays: "", shift8Days: "", shift12Days: "", shift8Rate: "", shift12Rate: "", cashPaid: "", bankPaid: "", advanceRequested: "0" };
+// Default payouts to zero so untouched fields are valid for each new entry.
+const emptyForm: Form = { employeeId: "", isMender: false, mendingMetres: "", mendingRate: "", totalDays: "", shift8Days: "", shift12Days: "", shift8Rate: "", shift12Rate: "", cashPaid: "0", bankPaid: "0", advanceRequested: "0" };
 const messageDismissDelay = 5000;
 
 const dayTotalValidationMessage = "Shift days must be equal to total days.";
@@ -128,9 +129,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
     : selectedEmployee?.openingBalance ?? selectedEmployee?.startingAdvanceBalance ?? "0";
   const earned = useMemo(() => form.isMender ? menderSalary(form.mendingMetres, form.mendingRate) : money(form.shift8Days) * money(form.shift8Rate) + money(form.shift12Days) * money(form.shift12Rate), [form]);
   const payoutTotal = money(form.cashPaid) + money(form.bankPaid);
-  const availablePayout = earned + Math.max(0, -money(openingBalance));
-  const payoutError = payoutTotal > availablePayout ? "Cash and bank exceed available salary." : undefined;
-  const saveDisabled = saving || !payrollFormSchema.safeParse({ ...form, period }).success || Boolean(payoutError);
+  const saveDisabled = saving || !payrollFormSchema.safeParse({ ...form, period }).success;
   const unpaidSalary = Math.max(0, earned - payoutTotal);
   const closingBalance = money(openingBalance) + money(form.advanceRequested) - (earned - money(form.cashPaid) - money(form.bankPaid));
 
@@ -150,7 +149,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
   async function savePayroll(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice(""); setSubmitted(true);
     const result = payrollFormSchema.safeParse({ ...form, period });
-    if (!result.success || payoutError) return;
+    if (!result.success) return;
     setSaving(true);
     try {
       await savePayrollRecord(editingId, result.data);
@@ -182,7 +181,14 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
       ...(employeeStartingBalance ? { startingAdvanceBalance: employeeStartingBalance } : {}),
     });
     if (!result.success) return;
-    try { await createEmployee(result.data); setEmployeeName(""); setEmployeeCode(""); setEmployeeStartingBalance(""); await reload(); setNotice("Worker added to this unit."); closeManageDialog(); }
+    try {
+      await createEmployee(result.data);
+      // Close and reset validation before clearing fields and refreshing the worker list.
+      closeManageDialog();
+      setEmployeeName(""); setEmployeeCode(""); setEmployeeStartingBalance("");
+      await reload();
+      setNotice("Worker added to this unit.");
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not add the worker."); closeManageDialog(); }
   }
 
@@ -219,7 +225,6 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
           touched={touched}
           fieldErrors={fieldErrors}
           totalDaysError={totalDaysError}
-          payoutError={payoutError}
           earned={earned}
           openingBalance={openingBalance}
           payoutTotal={payoutTotal}

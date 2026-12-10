@@ -124,6 +124,32 @@ describe("PayrollService", () => {
     expect(tx.payrollRecord.create).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("saves excess payout and carries the advance into later payroll (Mender: %s)", async (isMender) => {
+    const later = { ...makeExistingRecord(), id: 12, period: new Date("2026-11-01T00:00:00.000Z") };
+    tx.payrollRecord.findMany.mockResolvedValue([later]);
+
+    await service.createPayrollRecord(makeInput({ isMender, mendingMetres: "12000", mendingRate: "100", shift8Rate: "12000", cashPaid: "5000", bankPaid: "10000" }));
+
+    expect(tx.payrollRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      salaryEarned: new Prisma.Decimal(12000), closingBalance: new Prisma.Decimal(3000),
+    }) });
+    expect(tx.payrollRecord.update).toHaveBeenCalledWith({ where: { id: 12 }, data: expect.objectContaining({
+      openingBalance: new Prisma.Decimal(3000), closingBalance: new Prisma.Decimal(3000),
+    }) });
+  });
+
+  it("allows an existing payroll to be edited to an excess payout", async () => {
+    const existing = makeExistingRecord();
+    tx.payrollRecord.findUnique.mockResolvedValue(existing);
+    tx.payrollRecord.findMany.mockResolvedValue([existing]);
+
+    await service.updatePayrollRecord(10, makeInput({ shift8Rate: "12000", cashPaid: "5000", bankPaid: "10000" }));
+
+    expect(tx.payrollRecord.update).toHaveBeenCalledWith({ where: { id: 10 }, data: expect.objectContaining({
+      salaryEarned: new Prisma.Decimal(12000), closingBalance: new Prisma.Decimal(3000),
+    }) });
+  });
+
   it("saves Mender inputs and calculates salary in rupees", async () => {
     const input = makeInput({ isMender: true, mendingMetres: "1000.50", mendingRate: "25.10", cashPaid: "0" });
     tx.payrollRecord.findFirstOrThrow.mockResolvedValue({ id: 11 });
@@ -187,8 +213,20 @@ describe("payroll calculations", () => {
     expect(settled.toString()).toBe("0");
   });
 
-  it("rejects payout greater than earned wages plus held salary", () => {
-    expect(() => calculateClosingBalance({ openingBalance: new Prisma.Decimal(0), newAdvance: new Prisma.Decimal(0), salaryEarned: new Prisma.Decimal(20000), cashPaid: new Prisma.Decimal(1000), bankPaid: new Prisma.Decimal(20000) })).toThrow(BadRequestException);
+  it.each([
+    ["0", "0", "15000", "0", "3000"],
+    ["0", "0", "0", "15000", "3000"],
+    ["0", "0", "5000", "10000", "3000"],
+    ["2000", "500", "5000", "10000", "5500"],
+    ["-4000", "0", "5000", "12000", "1000"],
+    ["0", "0", "12000", "0.01", "0.01"],
+  ])("carries excess payout into the advance balance (%s, %s, %s, %s)", (opening, advance, cash, bank, expected) => {
+    const closing = calculateClosingBalance({ openingBalance: new Prisma.Decimal(opening), newAdvance: new Prisma.Decimal(advance), salaryEarned: new Prisma.Decimal(12000), cashPaid: new Prisma.Decimal(cash), bankPaid: new Prisma.Decimal(bank) });
+    expect(closing.toString()).toBe(expected);
+  });
+
+  it("still rejects a closing advance outside the storage range", () => {
+    expect(() => calculateClosingBalance({ openingBalance: new Prisma.Decimal("999999999999.99"), newAdvance: new Prisma.Decimal(0), salaryEarned: new Prisma.Decimal(12000), cashPaid: new Prisma.Decimal(15000), bankPaid: new Prisma.Decimal(0) })).toThrow(BadRequestException);
   });
 });
 
