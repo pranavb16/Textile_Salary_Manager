@@ -33,7 +33,10 @@ function toEntry(input: PayrollEntryDto) {
   };
 }
 
-type StoredPayrollRecord = ReturnType<typeof toEntry> & {
+type StoredPayrollRecord = Omit<ReturnType<typeof toEntry>, "totalDays" | "shift8Days" | "shift12Days"> & {
+  totalDays: Prisma.Decimal;
+  shift8Days: Prisma.Decimal;
+  shift12Days: Prisma.Decimal;
   id: number;
   openingBalance: Prisma.Decimal;
   closingBalance: Prisma.Decimal;
@@ -49,9 +52,9 @@ function payrollRecordChanged(
     || record.isMender !== data.isMender
     || (record.mendingMetres === null ? data.mendingMetres !== null : data.mendingMetres === null || !record.mendingMetres.equals(data.mendingMetres))
     || (record.mendingRate === null ? data.mendingRate !== null : data.mendingRate === null || !record.mendingRate.equals(data.mendingRate))
-    || record.totalDays !== data.totalDays
-    || record.shift8Days !== data.shift8Days
-    || record.shift12Days !== data.shift12Days
+    || !new Prisma.Decimal(record.totalDays).equals(data.totalDays)
+    || !new Prisma.Decimal(record.shift8Days).equals(data.shift8Days)
+    || !new Prisma.Decimal(record.shift12Days).equals(data.shift12Days)
     || !record.shift8Rate.equals(data.shift8Rate)
     || !record.shift12Rate.equals(data.shift12Rate)
     || !record.salaryEarned.equals(data.salaryEarned)
@@ -130,9 +133,9 @@ export class PayrollService {
             isMender: record.isMender,
             mendingMetres: record.mendingMetres,
             mendingRate: record.mendingRate,
-            totalDays: record.totalDays,
-            shift8Days: record.shift8Days,
-            shift12Days: record.shift12Days,
+            totalDays: Number(record.totalDays),
+            shift8Days: Number(record.shift8Days),
+            shift12Days: Number(record.shift12Days),
             shift8Rate: record.shift8Rate,
             shift12Rate: record.shift12Rate,
             salaryEarned: record.salaryEarned,

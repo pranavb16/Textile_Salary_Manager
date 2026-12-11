@@ -1,4 +1,4 @@
-import { Body, Controller, Get, ParseIntPipe, Post, Query, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, ValidationPipe } from "@nestjs/common";
 import { CreateEmployeeDto } from "./dto/create-employee.dto.js";
 import { EmployeesService } from "./employees.service.js";
 
@@ -23,5 +23,21 @@ export class EmployeesController {
     })) input: CreateEmployeeDto,
   ) {
     return this.employees.createEmployeeRecord(input);
+  }
+
+  @Put(":id")
+  updateEmployeeRecord(
+    @Param("id", ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })) input: CreateEmployeeDto,
+  ) {
+    return this.employees.updateEmployeeRecord(id, input);
+  }
+
+  @Delete(":id")
+  deleteEmployeeRecord(
+    @Param("id", ParseIntPipe) id: number,
+    @Query("unitId", ParseIntPipe) unitId: number,
+  ) {
+    return this.employees.deleteEmployeeRecord(id, unitId);
   }
 }

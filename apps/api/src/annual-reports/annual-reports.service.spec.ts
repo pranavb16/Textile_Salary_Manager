@@ -38,6 +38,16 @@ describe("AnnualReportsService", () => {
     await expect(service.getMonthOptions(2)).resolves.toEqual({ earliestPeriod: null, latestPeriod: null });
   });
 
+  it("keeps an inactive worker's payroll in annual calculations", async () => {
+    prisma.payrollRecord.findMany.mockResolvedValue([
+      { ...record(7, "Former Worker", "12000"), employee: { id: 7, name: "Former Worker", employeeCode: null, active: false } },
+    ]);
+    const data = await service.calculateLeaveData(2, "2026-10");
+    expect(data.workers).toEqual([expect.objectContaining({ employeeId: 7, name: "Former Worker", recordCount: 1 })]);
+    // The report must include history regardless of the worker's active status.
+    expect(prisma.payrollRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ employee: { unitId: 2 } }) }));
+  });
+
   it("rejects an invalid or out-of-window start month", async () => {
     await expect(service.calculateLeaveData(2, "2025-07")).rejects.toThrow(BadRequestException);
     await expect(service.calculateLeaveData(2, "2026-11")).rejects.toThrow(BadRequestException);

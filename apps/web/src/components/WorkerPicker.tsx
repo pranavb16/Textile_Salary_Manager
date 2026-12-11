@@ -2,11 +2,12 @@ import { X } from "lucide-react";
 import type { Employee } from "../types.js";
 import { formatMoney } from "../lib/format-money.js";
 
-export function WorkerPicker({ open, employees, onClose, onSelect }: {
+export function WorkerPicker({ open, employees, onClose, onSelect, onManage }: {
   open: boolean;
   employees: Employee[];
   onClose: () => void;
   onSelect: (employee: Employee) => void;
+  onManage: () => void;
 }) {
   if (!open) return null;
   return <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -14,6 +15,7 @@ export function WorkerPicker({ open, employees, onClose, onSelect }: {
       <button className="icon-button modal-close" onClick={onClose} aria-label="Close"><X /></button>
       <span className="eyebrow">UNIT WORKERS</span><h2 id="worker-title">Choose one worker</h2>
       <p className="modal-copy">The list shows active workers assigned to the selected unit.</p>
+      <button type="button" className="button button-outline" onClick={onManage}>Edit or delete workers</button>
       <div className="worker-list">{employees.map((employee) => <button key={employee.id} className="worker-option" onClick={() => onSelect(employee)}>
         <span>{employee.name}{employee.employeeCode && <small>{employee.employeeCode}</small>}</span>
         <small>Balance {formatMoney(employee.openingBalance ?? employee.startingAdvanceBalance)}</small>

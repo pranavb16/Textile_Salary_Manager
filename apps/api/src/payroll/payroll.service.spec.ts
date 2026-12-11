@@ -124,6 +124,23 @@ describe("PayrollService", () => {
     expect(tx.payrollRecord.create).not.toHaveBeenCalled();
   });
 
+  it("saves fractional days and a rounded salary without rounding away attendance", async () => {
+    await service.createPayrollRecord(makeInput({ totalDays: 12.5, shift8Days: 9.5, shift12Days: 3, shift8Rate: "500.25", shift12Rate: "800.10", cashPaid: "0" }));
+    expect(tx.payrollRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      totalDays: 12.5, shift8Days: 9.5, shift12Days: 3,
+      salaryEarned: new Prisma.Decimal("7152.68"), closingBalance: new Prisma.Decimal("-7152.68"),
+    }) });
+  });
+
+  it("preserves Decimal attendance when editing an unchanged stored payroll", async () => {
+    const existing = { ...makeExistingRecord(), totalDays: new Prisma.Decimal("0.3"), shift8Days: new Prisma.Decimal("0.1"),
+      shift12Days: new Prisma.Decimal("0.2"), shift12Rate: new Prisma.Decimal(100), salaryEarned: new Prisma.Decimal(30), cashPaid: new Prisma.Decimal(30) };
+    tx.payrollRecord.findUnique.mockResolvedValue(existing);
+    tx.payrollRecord.findMany.mockResolvedValue([existing]);
+    await service.updatePayrollRecord(10, makeInput({ totalDays: 0.3, shift8Days: 0.1, shift12Days: 0.2, shift12Rate: "100", cashPaid: "30" }));
+    expect(tx.payrollRecord.update).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])("saves excess payout and carries the advance into later payroll (Mender: %s)", async (isMender) => {
     const later = { ...makeExistingRecord(), id: 12, period: new Date("2026-11-01T00:00:00.000Z") };
     tx.payrollRecord.findMany.mockResolvedValue([later]);
@@ -196,6 +213,11 @@ describe("PayrollService", () => {
 });
 
 describe("payroll calculations", () => {
+  it("calculates fractional shifts and rounds the combined salary to the nearest paisa", () => {
+    expect(calculateEarnedSalary(9.5, new Prisma.Decimal("500.25"), 3, new Prisma.Decimal("800.10")).toFixed(2)).toBe("7152.68");
+    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0, new Prisma.Decimal(0)).toFixed(2)).toBe("0.01");
+    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0.5, new Prisma.Decimal("0.01")).toFixed(2)).toBe("0.01");
+  });
   it("allows more than 30 shift days and multiplies both rates correctly", () => {
     const earned = calculateEarnedSalary(8, new Prisma.Decimal("500"), 30, new Prisma.Decimal("800"));
     expect(earned.toString()).toBe("28000");
@@ -227,6 +249,27 @@ describe("payroll calculations", () => {
 
   it("still rejects a closing advance outside the storage range", () => {
     expect(() => calculateClosingBalance({ openingBalance: new Prisma.Decimal("999999999999.99"), newAdvance: new Prisma.Decimal(0), salaryEarned: new Prisma.Decimal(12000), cashPaid: new Prisma.Decimal(15000), bankPaid: new Prisma.Decimal(0) })).toThrow(BadRequestException);
+  });
+});
+
+describe("fractional payroll day validation", () => {
+  const form = { employeeId: "1", period: "2026-10", isMender: false, mendingMetres: "", mendingRate: "",
+    totalDays: "12.5", shift8Days: "9.5", shift12Days: "3", shift8Rate: "500", shift12Rate: "800", cashPaid: "0", bankPaid: "0", advanceRequested: "0" };
+
+  it.each([["12.5", "9.5", "3"], ["22", "12.5", "9.5"], [".5", ".5", ""], ["0.3", "0.1", "0.2"], ["10.75", "9.5", "1.25"]])("accepts matching fractional days in the form and API (%s = %s + %s)", (totalDays, shift8Days, shift12Days) => {
+    const parsed = payrollFormSchema.parse({ ...form, totalDays, shift8Days, shift12Days });
+    expect(parsed.totalDays).toBe(Number(totalDays));
+    expect(validateSync(plainToInstance(PayrollEntryDto, parsed))).toHaveLength(0);
+  });
+
+  it.each([
+    ["totalDays", "0"], ["totalDays", "-0.5"], ["totalDays", "12.555"], ["totalDays", "2147483647.01"],
+    ["shift8Days", "-0.5"], ["shift8Days", "9.555"], ["shift12Days", "-1"], ["shift12Days", "3.001"],
+    ["totalDays", "NaN"], ["totalDays", "Infinity"], ["totalDays", "12.6"],
+  ])("rejects invalid days and mismatched totals (%s: %s)", (field, value) => {
+    expect(payrollFormSchema.safeParse({ ...form, [field]: value }).success).toBe(false);
+    const input = makeInput({ totalDays: 12.5, shift8Days: 9.5, shift12Days: 3, shift12Rate: "800", [field]: Number(value) });
+    expect(validateSync(plainToInstance(PayrollEntryDto, input)).length).toBeGreaterThan(0);
   });
 });
 

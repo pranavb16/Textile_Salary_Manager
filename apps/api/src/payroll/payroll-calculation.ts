@@ -10,7 +10,8 @@ export function calculateEarnedSalary(
   shift12Days: number,
   shift12Rate: Prisma.Decimal,
 ) {
-  const salary = shift8Rate.mul(shift8Days).add(shift12Rate.mul(shift12Days));
+  // Round once after combining shifts so salary and carried balances agree to the paisa.
+  const salary = shift8Rate.mul(shift8Days).add(shift12Rate.mul(shift12Days)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   if (salary.greaterThan(maxStoredAmount)) throw new BadRequestException("The calculated salary exceeds the supported amount range.");
   return salary;
 }

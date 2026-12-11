@@ -1,6 +1,8 @@
 import { Transform } from "class-transformer";
+import { dayCountsMatch } from "@salary/contracts";
 import {
   IsInt,
+  IsNumber,
   IsBoolean,
   IsOptional,
   IsString,
@@ -21,7 +23,7 @@ const moneyPattern = /^\d{1,12}(\.\d{1,2})?$/;
 class ShiftDaysMatchTotal implements ValidatorConstraintInterface {
   validate(totalDays: number, args: ValidationArguments) {
     const entry = args.object as PayrollEntryDto;
-    return entry.shift8Days + entry.shift12Days === totalDays;
+    return dayCountsMatch(totalDays, entry.shift8Days, entry.shift12Days);
   }
 
   defaultMessage() {
@@ -70,20 +72,20 @@ export class PayrollEntryDto {
   mendingRate?: string;
 
   @ValidateIf((entry: PayrollEntryDto) => entry.isMender !== true)
-  @IsInt()
-  @Min(1, { message: "Enter at least 1 day." })
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: "Enter days with up to two decimal places." })
+  @Min(0.01, { message: "Enter total days greater than 0." })
   @Max(maxInteger, { message: "Enter a valid number of days." })
   @Validate(ShiftDaysMatchTotal)
   totalDays!: number;
 
   @ValidateIf((entry: PayrollEntryDto) => entry.isMender !== true)
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: "Enter days with up to two decimal places." })
   @Min(0)
   @Max(maxInteger, { message: "Enter a valid number of days." })
   shift8Days!: number;
 
   @ValidateIf((entry: PayrollEntryDto) => entry.isMender !== true)
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: "Enter days with up to two decimal places." })
   @Min(0)
   @Max(maxInteger, { message: "Enter a valid number of days." })
   shift12Days!: number;

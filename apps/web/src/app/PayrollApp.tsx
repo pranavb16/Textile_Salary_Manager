@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogOut, UserRound, UsersRound } from "lucide-react";
-import { createEmployeeSchema, createUnitSchema, payrollFormSchema } from "@salary/contracts";
-import { createEmployee, createUnit, getEmployees, getPayrollRecords, getUnits, savePayrollRecord } from "../api/index.js";
+import { createEmployeeSchema, createUnitSchema, dayCountsMatch, payrollFormSchema } from "@salary/contracts";
+import { createEmployee, createUnit, deleteEmployee, getEmployees, getPayrollRecords, getUnits, savePayrollRecord, updateEmployee } from "../api/index.js";
+import type { CreateEmployeeInput } from "@salary/contracts";
 import { MonthPicker } from "../components/MonthPicker.js";
 import { UnitPicker } from "../components/UnitPicker.js";
 import { WorkerPicker } from "../components/WorkerPicker.js";
 import { ManageDataDialog } from "../features/setup/ManageDataDialog.js";
+import { WorkerManagement } from "../features/setup/WorkerManagement.js";
 import { PayrollEntryForm } from "../features/payroll/PayrollEntryForm.js";
 import { PayrollReport } from "../features/payroll/PayrollReport.js";
 import { AnnualReportPage } from "../features/annual/AnnualReportPage.js";
@@ -20,13 +22,20 @@ const messageDismissDelay = 5000;
 
 const dayTotalValidationMessage = "Shift days must be equal to total days.";
 
+function hundredths(value: string) {
+  if (!/^(?:\d{1,12}(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return 0n;
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+}
+
 function menderSalary(metres: string, rate: string) {
-  function hundredths(value: string) {
-    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(value)) return 0n;
-    const [whole, fraction = ""] = value.split(".");
-    return BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2));
-  }
   return Number((hundredths(metres) * hundredths(rate) + 5000n) / 10000n) / 100;
+}
+
+function shiftSalary(form: Form) {
+  // Multiply day hundredths by rate paise, then round the combined salary once.
+  return Number((hundredths(form.shift8Days) * hundredths(form.shift8Rate)
+    + hundredths(form.shift12Days) * hundredths(form.shift12Rate) + 50n) / 100n) / 100;
 }
 
 function payrollErrors(form: Form, period: string, showDayTotalMismatch: boolean): FieldErrors {
@@ -54,6 +63,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
   const [editingId, setEditingId] = useState<number | null>(null);
   const [chooseWorker, setChooseWorker] = useState(false);
   const [manageData, setManageData] = useState(false);
+  const [workerBusy, setWorkerBusy] = useState(false);
   const [unitName, setUnitName] = useState("");
   const [unitNameTouched, setUnitNameTouched] = useState(false);
   const [unitNameSubmitted, setUnitNameSubmitted] = useState(false);
@@ -71,8 +81,8 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
   const [submitted, setSubmitted] = useState(false);
   const showDayTotalMismatch = submitted || Boolean(touched.shift8Days || touched.shift12Days);
   const fieldErrors = payrollErrors(form, period, showDayTotalMismatch);
-  const daysAreWhole = /^\d+$/.test(form.totalDays) && (form.shift8Days === "" || /^\d+$/.test(form.shift8Days)) && (form.shift12Days === "" || /^\d+$/.test(form.shift12Days));
-  const dayTotalMismatch = daysAreWhole && showDayTotalMismatch && Number(form.shift8Days || 0) + Number(form.shift12Days || 0) !== Number(form.totalDays);
+  const daysAreValid = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(form.totalDays) && [form.shift8Days, form.shift12Days].every((value) => value === "" || /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value));
+  const dayTotalMismatch = daysAreValid && showDayTotalMismatch && !dayCountsMatch(Number(form.totalDays), Number(form.shift8Days || 0), Number(form.shift12Days || 0));
   const totalDaysError = dayTotalMismatch ? dayTotalValidationMessage : fieldErrors.totalDays;
   const unitNameValidation = createUnitSchema.shape.name.safeParse(unitName);
   const unitNameError = unitNameValidation.success ? undefined : unitNameValidation.error.issues[0]?.message;
@@ -127,7 +137,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
   const openingBalance = editingId
     ? records.find((record) => record.id === editingId)?.openingBalance ?? selectedEmployee?.openingBalance ?? "0"
     : selectedEmployee?.openingBalance ?? selectedEmployee?.startingAdvanceBalance ?? "0";
-  const earned = useMemo(() => form.isMender ? menderSalary(form.mendingMetres, form.mendingRate) : money(form.shift8Days) * money(form.shift8Rate) + money(form.shift12Days) * money(form.shift12Rate), [form]);
+  const earned = useMemo(() => form.isMender ? menderSalary(form.mendingMetres, form.mendingRate) : shiftSalary(form), [form]);
   const payoutTotal = money(form.cashPaid) + money(form.bankPaid);
   const saveDisabled = saving || !payrollFormSchema.safeParse({ ...form, period }).success;
   const unpaidSalary = Math.max(0, earned - payoutTotal);
@@ -140,6 +150,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
   function blurField(key: FormField) { setTouched((current) => ({ ...current, [key]: true })); }
   function resetForm() { setForm(emptyForm); setEditingId(null); setTouched({}); setSubmitted(false); }
   function closeManageDialog(clearError = false) {
+    if (workerBusy) return;
     setManageData(false);
     setUnitNameTouched(false); setUnitNameSubmitted(false);
     setEmployeeNameTouched(false); setEmployeeCodeTouched(false); setEmployeeStartingBalanceTouched(false); setEmployeeSubmitted(false);
@@ -198,6 +209,27 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
     setTouched({}); setSubmitted(false);
   }
 
+  async function saveWorker(id: number, input: CreateEmployeeInput) {
+    setWorkerBusy(true);
+    try {
+      await updateEmployee(id, input);
+      // Clear a selected payroll preview so it cannot retain the old advance balance.
+      if (form.employeeId === String(id)) resetForm();
+      await reload();
+      setNotice("Worker updated. Payroll balances were recalculated where needed.");
+    } finally { setWorkerBusy(false); }
+  }
+
+  async function removeWorker(employee: Employee) {
+    setWorkerBusy(true);
+    try {
+      const result = await deleteEmployee(employee.id, employee.unitId);
+      if (form.employeeId === String(employee.id)) resetForm();
+      await reload();
+      setNotice(result.action === "deactivated" ? "Worker made inactive. Payroll history is preserved for reports." : "Worker deleted.");
+    } finally { setWorkerBusy(false); }
+  }
+
   function editPayroll(row: RecordRow) {
     loadPayrollIntoForm(row);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -241,7 +273,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
         <PayrollReport unitSelected={Boolean(unitId)} title={reportTitle} records={loadedPayrollKey === `${unitId}:${period}` ? records : []} onPrint={() => window.print()} onEdit={editPayroll} />
       </div>
     </div>}
-    <WorkerPicker open={chooseWorker && loadedPayrollKey === `${unitId}:${period}`} employees={employees} onClose={() => setChooseWorker(false)} onSelect={(employee) => {
+    <WorkerPicker open={chooseWorker && loadedPayrollKey === `${unitId}:${period}`} employees={employees} onManage={() => { setChooseWorker(false); setManageData(true); }} onClose={() => setChooseWorker(false)} onSelect={(employee) => {
       const existingRecord = records.find((record) => record.employeeId === employee.id);
       if (existingRecord) loadPayrollIntoForm(existingRecord);
       else { resetForm(); setForm({ ...emptyForm, employeeId: String(employee.id) }); }
@@ -249,6 +281,7 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
     }} />
     <ManageDataDialog
       open={manageData}
+      busy={workerBusy}
       units={units}
       unitId={unitId}
       unitName={unitName}
@@ -277,6 +310,8 @@ export default function PayrollApp({ username, onSignOut, signOutError }: { user
       onEmployeeStartingBalanceBlur={() => setEmployeeStartingBalanceTouched(true)}
       onAddUnit={addUnit}
       onAddEmployee={addEmployee}
+      workerManagement={unitId ? <WorkerManagement key={unitId} employees={loadedPayrollKey === `${unitId}:${period}` ? employees : []}
+        loading={loadedPayrollKey !== `${unitId}:${period}`} onSave={saveWorker} onDelete={removeWorker} /> : null}
     />
   </main>;
 }
