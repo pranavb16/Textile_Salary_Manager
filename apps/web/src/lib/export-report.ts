@@ -7,7 +7,7 @@ export function monthlyExcelReport(title: string, records: RecordRow[]): ExcelRe
   return {
     title, filename: `Monthly report - ${title}`,
     headers: ["Worker name", "Employee code", "Days", "8h days", "12h days", "Salary earned", "Cash paid", "Bank paid", "Opening advance", "New advance issued", "Closing advance", "Sign"],
-    rows: records.map((row) => [row.employee.name, row.employee.employeeCode ?? "", row.isMender ? null : row.totalDays, row.isMender ? null : row.shift8Days, row.isMender ? null : row.shift12Days, Number(row.salaryEarned), Number(row.cashPaid), Number(row.bankPaid), Number(row.openingBalance), Number(row.advanceRequested), Number(row.closingBalance), ""]),
+    rows: records.map((row) => [row.employee.name, row.employee.employeeCode ?? "", row.isMender ? null : Number(row.totalDays), row.isMender ? null : Number(row.shift8Days), row.isMender ? null : Number(row.shift12Days), Number(row.salaryEarned), Number(row.cashPaid), Number(row.bankPaid), Number(row.openingBalance), Number(row.advanceRequested), Number(row.closingBalance), ""]),
     moneyColumns: [6, 7, 8, 9, 10, 11],
   };
 }

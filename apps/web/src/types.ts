@@ -14,9 +14,9 @@ export type RecordRow = {
   isMender: boolean;
   mendingMetres: string | null;
   mendingRate: string | null;
-  totalDays: number;
-  shift8Days: number;
-  shift12Days: number;
+  totalDays: string | number;
+  shift8Days: string | number;
+  shift12Days: string | number;
   shift8Rate: string;
   shift12Rate: string;
   salaryEarned: string;

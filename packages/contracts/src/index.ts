@@ -2,7 +2,13 @@ import { z } from "zod";
 
 const money = z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a valid amount.");
 const optionalShiftRate = z.string().trim().refine((amount) => amount === "" || /^\d{1,12}(\.\d{1,2})?$/.test(amount), "Enter a valid amount.");
-const shiftDayCount = z.number().int().nonnegative().max(2_147_483_647, "Enter a valid number of days.");
+const shiftDayCount = z.number().nonnegative().max(2_147_483_647, "Enter a valid number of days.")
+  .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)), "Enter days with up to two decimal places.");
+
+// Compare hundredths of a day so sums such as 0.1 + 0.2 match 0.3 exactly.
+export function dayCountsMatch(total: number, shift8: number, shift12: number) {
+  return Math.round(shift8 * 100) + Math.round(shift12 * 100) === Math.round(total * 100);
+}
 
 const unitName = z.string().trim().min(1, "Enter a unit name.").max(100, "Unit name must be 100 characters or fewer.").regex(/^(?=.*\p{L})[\p{L}\p{N} ]+$/u, "Use letters and numbers, with at least one letter.");
 const employeeName = z.string().trim().min(1, "Enter a worker name.").max(120, "Worker name must be 120 characters or fewer.").regex(/^(?=.*\p{L})[\p{L}\p{N} ]+$/u, "Use letters and numbers, with at least one letter.");
@@ -42,8 +48,8 @@ export const payrollEntrySchema = z.object({
     if (!entry.mendingRate || Number(entry.mendingRate) <= 0) context.addIssue({ code: "custom", message: "Enter a rate greater than 0.", path: ["mendingRate"] });
     return;
   }
-  if (entry.totalDays < 1) context.addIssue({ code: "custom", message: "Enter at least 1 day.", path: ["totalDays"] });
-  if (entry.shift8Days + entry.shift12Days !== entry.totalDays) {
+  if (entry.totalDays < 0.01) context.addIssue({ code: "custom", message: "Enter total days greater than 0.", path: ["totalDays"] });
+  if (!dayCountsMatch(entry.totalDays, entry.shift8Days, entry.shift12Days)) {
     context.addIssue({ code: "custom", message: "Shift days must be equal to total days.", path: ["totalDays"] });
   }
   if (entry.shift8Days > 0 && Number(entry.shift8Rate) <= 0) {
@@ -77,7 +83,7 @@ export const payrollFormSchema = z.object({
 }).superRefine((entry, context) => {
   if (!entry.isMender) {
     for (const field of ["totalDays", "shift8Days", "shift12Days"] as const) {
-      if (!/^\d*$/.test(entry[field])) context.addIssue({ code: "custom", message: "Enter a whole number of days.", path: [field] });
+      if (entry[field] !== "" && !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(entry[field])) context.addIssue({ code: "custom", message: "Enter days with up to two decimal places.", path: [field] });
     }
   }
 }).transform((entry): z.input<typeof payrollEntrySchema> => ({

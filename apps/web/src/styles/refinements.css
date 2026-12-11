@@ -18,6 +18,13 @@
 .advance-payout-fields.has-error input,.payout-summary-row.has-error input{border-color:#d92d20}
 .payout-summary-row>.totals-box{align-self:start}
 .bank-payout-cell{min-width:0}
+.managed-worker{flex-wrap:wrap}
+.managed-worker>div:first-child{min-width:0;overflow-wrap:anywhere}
+.worker-actions{display:flex;gap:8px;flex-wrap:wrap}
+.worker-delete{color:#b42318;background:#fff0ed;border-color:#f3d1ca}
+.worker-delete:hover{background:#ffe1dc}
+.worker-edit-form{border-top:1px solid #e0e8e2;margin-top:16px;padding-top:16px}
+.manage-controls{border:0;padding:0;margin:0;min-width:0}
 .bank-payout-cell .payout-error{min-height:1.3em;margin:0;line-height:1.3}
 .entry-form>.form-actions{grid-column:1/-1;align-self:start;justify-self:stretch;justify-content:center;margin-top:10px}
 .form-actions{align-items:flex-start}

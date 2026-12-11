@@ -36,6 +36,14 @@ export function createEmployee(input: CreateEmployeeInput) {
   return request("/employees", { method: "POST", body: JSON.stringify(input) });
 }
 
+export function updateEmployee(id: number, input: CreateEmployeeInput) {
+  return request<Employee>(`/employees/${id}`, { method: "PUT", body: JSON.stringify(input) });
+}
+
+export function deleteEmployee(id: number, unitId: number) {
+  return request<{ id: number; action: "deleted" | "deactivated" }>(`/employees/${id}?unitId=${unitId}`, { method: "DELETE" });
+}
+
 export function getAnnualOptions(unitId: string) {
   return request<AnnualOptions>(`/annual-reports/options?unitId=${encodeURIComponent(unitId)}`);
 }
