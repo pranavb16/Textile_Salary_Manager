@@ -10,7 +10,8 @@ export function dayCountsMatch(total: number, shift8: number, shift12: number) {
   return Math.round(shift8 * 100) + Math.round(shift12 * 100) === Math.round(total * 100);
 }
 
-const unitName = z.string().trim().min(1, "Enter a unit name.").max(100, "Unit name must be 100 characters or fewer.").regex(/^(?=.*\p{L})[\p{L}\p{N} ]+$/u, "Use letters and numbers, with at least one letter.");
+// Unit names may include firm and shed labels separated by hyphens or parentheses.
+const unitName = z.string().trim().min(1, "Enter a unit name.").max(100, "Unit name must be 100 characters or fewer.").regex(/^(?=.*\p{L})[\p{L}\p{N} ()-]+$/u, "Use letters, numbers, spaces, hyphens, and parentheses, with at least one letter.");
 const employeeName = z.string().trim().min(1, "Enter a worker name.").max(120, "Worker name must be 120 characters or fewer.").regex(/^(?=.*\p{L})[\p{L}\p{N} ]+$/u, "Use letters and numbers, with at least one letter.");
 const employeeCode = z.preprocess(
   (value) => typeof value === "string" && value.trim() === "" ? null : value,
