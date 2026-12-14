@@ -10,14 +10,14 @@ export function calculateEarnedSalary(
   shift12Days: number,
   shift12Rate: Prisma.Decimal,
 ) {
-  // Round once after combining shifts so salary and carried balances agree to the paisa.
-  const salary = shift8Rate.mul(shift8Days).add(shift12Rate.mul(shift12Days)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  // Round the combined earnings once to whole rupees; exactly 50 paise rounds up.
+  const salary = shift8Rate.mul(shift8Days).add(shift12Rate.mul(shift12Days)).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
   if (salary.greaterThan(maxStoredAmount)) throw new BadRequestException("The calculated salary exceeds the supported amount range.");
   return salary;
 }
 
 export function calculateMenderEarnedSalary(metres: Prisma.Decimal, rateInPaise: Prisma.Decimal) {
-  const salary = metres.mul(rateInPaise).dividedBy(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const salary = metres.mul(rateInPaise).dividedBy(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
   if (salary.greaterThan(maxStoredAmount)) throw new BadRequestException("The calculated salary exceeds the supported amount range.");
   return salary;
 }

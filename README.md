@@ -42,8 +42,9 @@ The API denies unauthenticated access to units, workers, payroll, and annual rep
 ## Payroll rules
 
 - Payroll is unique per worker and month. Workers are selected from the chosen unit.
-- For regular payroll entries, working days and shift days allow up to two decimal places (for example, 12.5 or 9.25); no calendar-month maximum is imposed. Total working days must be greater than zero. The 8-hour and 12-hour shift days must add up to total working days. Earned salary is the sum of each shift's days multiplied by its rate, rounded once to the nearest paisa.
-- For a Mender entry, select the Mender checkbox and enter the metres mended and the rate in paise per metre. Salary in rupees is metres multiplied by the rate and divided by 100, rounded to the nearest paisa. The monthly report shows a dash for days.
+- For regular payroll entries, working days and shift days allow up to two decimal places (for example, 12.5 or 9.25); no calendar-month maximum is imposed. Total working days must be greater than zero. The 8-hour and 12-hour shift days must add up to total working days. Earned salary is the sum of each shift's days multiplied by its rate, rounded once to the nearest whole rupee (50 paise rounds up).
+- For a Mender entry, select the Mender checkbox and enter the metres mended and the rate in paise per metre. Salary in rupees is metres multiplied by the rate and divided by 100, rounded to the nearest whole rupee (50 paise rounds up). The monthly report shows a dash for days.
+- Whole-rupee salary rounding applies when a payroll entry is created or resaved. Existing saved entries keep their recorded earnings until edited and saved.
 - Cash and bank payments are recorded separately. Unpaid salary reduces an outstanding advance or becomes a negative held-salary balance carried forward. A requested new advance increases the outstanding balance.
 - Editing a historical month recalculates later balances for that worker in the same database transaction.
 

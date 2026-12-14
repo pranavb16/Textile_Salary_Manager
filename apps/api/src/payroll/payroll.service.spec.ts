@@ -7,6 +7,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { PayrollEntryDto } from "./dto/payroll-entry.dto.js";
 import { PayrollService } from "./payroll.service.js";
 import { calculateClosingBalance, calculateEarnedSalary, calculateMenderEarnedSalary } from "./payroll-calculation.js";
+import { menderSalary, shiftSalary } from "../../../web/src/lib/payroll-salary.js";
 
 const tx = {
   employee: { findUnique: jest.fn<(...args: any[]) => Promise<any>>() },
@@ -128,7 +129,7 @@ describe("PayrollService", () => {
     await service.createPayrollRecord(makeInput({ totalDays: 12.5, shift8Days: 9.5, shift12Days: 3, shift8Rate: "500.25", shift12Rate: "800.10", cashPaid: "0" }));
     expect(tx.payrollRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({
       totalDays: 12.5, shift8Days: 9.5, shift12Days: 3,
-      salaryEarned: new Prisma.Decimal("7152.68"), closingBalance: new Prisma.Decimal("-7152.68"),
+      salaryEarned: new Prisma.Decimal("7153"), closingBalance: new Prisma.Decimal("-7153"),
     }) });
   });
 
@@ -139,6 +140,16 @@ describe("PayrollService", () => {
     tx.payrollRecord.findMany.mockResolvedValue([existing]);
     await service.updatePayrollRecord(10, makeInput({ totalDays: 0.3, shift8Days: 0.1, shift12Days: 0.2, shift12Rate: "100", cashPaid: "30" }));
     expect(tx.payrollRecord.update).not.toHaveBeenCalled();
+  });
+
+  it("applies whole-rupee rounding when resaving an old entry and carries its balance forward", async () => {
+    const existing = { ...makeExistingRecord(), shift8Rate: new Prisma.Decimal("100.50"), salaryEarned: new Prisma.Decimal("100.50"), closingBalance: new Prisma.Decimal("-0.50") };
+    const later = { ...makeExistingRecord(), id: 12, period: new Date("2026-11-01T00:00:00.000Z"), openingBalance: new Prisma.Decimal("-0.50"), closingBalance: new Prisma.Decimal("-0.50") };
+    tx.payrollRecord.findUnique.mockResolvedValue(existing);
+    tx.payrollRecord.findMany.mockResolvedValue([existing, later]);
+    await service.updatePayrollRecord(10, makeInput({ shift8Rate: "100.50" }));
+    expect(tx.payrollRecord.update).toHaveBeenCalledWith({ where: { id: 10 }, data: expect.objectContaining({ salaryEarned: new Prisma.Decimal(101), closingBalance: new Prisma.Decimal(-1) }) });
+    expect(tx.payrollRecord.update).toHaveBeenCalledWith({ where: { id: 12 }, data: expect.objectContaining({ openingBalance: new Prisma.Decimal(-1), closingBalance: new Prisma.Decimal(-1) }) });
   });
 
   it.each([false, true])("saves excess payout and carries the advance into later payroll (Mender: %s)", async (isMender) => {
@@ -175,8 +186,8 @@ describe("PayrollService", () => {
 
     expect(tx.payrollRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({
       isMender: true, mendingMetres: new Prisma.Decimal("1000.50"), mendingRate: new Prisma.Decimal("25.10"),
-      totalDays: 0, shift8Days: 0, shift12Days: 0, salaryEarned: new Prisma.Decimal("251.13"),
-      closingBalance: new Prisma.Decimal("-251.13"),
+      totalDays: 0, shift8Days: 0, shift12Days: 0, salaryEarned: new Prisma.Decimal("251"),
+      closingBalance: new Prisma.Decimal("-251"),
     }) });
   });
 
@@ -213,19 +224,46 @@ describe("PayrollService", () => {
 });
 
 describe("payroll calculations", () => {
-  it("calculates fractional shifts and rounds the combined salary to the nearest paisa", () => {
-    expect(calculateEarnedSalary(9.5, new Prisma.Decimal("500.25"), 3, new Prisma.Decimal("800.10")).toFixed(2)).toBe("7152.68");
-    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0, new Prisma.Decimal(0)).toFixed(2)).toBe("0.01");
-    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0.5, new Prisma.Decimal("0.01")).toFixed(2)).toBe("0.01");
+  it("calculates fractional shifts and rounds the combined salary to whole rupees", () => {
+    expect(calculateEarnedSalary(9.5, new Prisma.Decimal("500.25"), 3, new Prisma.Decimal("800.10")).toString()).toBe("7153");
+    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0, new Prisma.Decimal(0)).toString()).toBe("0");
+    expect(calculateEarnedSalary(0.5, new Prisma.Decimal("0.01"), 0.5, new Prisma.Decimal("0.01")).toString()).toBe("0");
   });
   it("allows more than 30 shift days and multiplies both rates correctly", () => {
     const earned = calculateEarnedSalary(8, new Prisma.Decimal("500"), 30, new Prisma.Decimal("800"));
     expect(earned.toString()).toBe("28000");
   });
 
-  it("rounds Mender salary to the nearest paisa and rejects amounts outside storage range", () => {
-    expect(calculateMenderEarnedSalary(new Prisma.Decimal("1"), new Prisma.Decimal("0.50")).toFixed(2)).toBe("0.01");
+  it("rounds Mender salary to whole rupees and rejects amounts outside storage range", () => {
+    expect(calculateMenderEarnedSalary(new Prisma.Decimal("1"), new Prisma.Decimal("50")).toString()).toBe("1");
     expect(() => calculateMenderEarnedSalary(new Prisma.Decimal("999999999999"), new Prisma.Decimal("101"))).toThrow(BadRequestException);
+  });
+
+  it.each([
+    ["1", "12000.49", "0", "0", 12000],
+    ["1", "12000.50", "0", "0", 12001],
+    ["1", "12000.51", "0", "0", 12001],
+    ["1", "12000", "0", "0", 12000],
+    ["0.5", "0.99", "0", "0", 0],
+    [".5", "1", "0", "0", 1],
+    ["0.3", "1", "0.3", "1", 1],
+    ["9.5", "500.25", "3", "800.10", 7153],
+  ])("keeps the shift preview and saved salary identical (%s × %s + %s × %s)", (days8, rate8, days12, rate12, expected) => {
+    expect(calculateEarnedSalary(Number(days8), new Prisma.Decimal(rate8), Number(days12), new Prisma.Decimal(rate12)).toNumber()).toBe(expected);
+    expect(shiftSalary({ shift8Days: days8, shift8Rate: rate8, shift12Days: days12, shift12Rate: rate12 })).toBe(expected);
+  });
+
+  it.each([
+    ["100", "12000.49", 12000], ["100", "12000.50", 12001], ["100", "12000.51", 12001],
+    ["1.01", "49.50", 0], ["1.01", "49.51", 1], ["1000.50", "25.10", 251],
+  ])("keeps the Mender preview and saved salary identical (%s metres × %s paise)", (metres, rate, expected) => {
+    expect(calculateMenderEarnedSalary(new Prisma.Decimal(metres), new Prisma.Decimal(rate)).toNumber()).toBe(expected);
+    expect(menderSalary(metres, rate)).toBe(expected);
+  });
+
+  it("rejects a rounded salary that exceeds the stored amount limit", () => {
+    expect(() => calculateEarnedSalary(1, new Prisma.Decimal("999999999999.50"), 0, new Prisma.Decimal(0))).toThrow(BadRequestException);
+    expect(() => calculateMenderEarnedSalary(new Prisma.Decimal(100), new Prisma.Decimal("999999999999.50"))).toThrow(BadRequestException);
   });
 
   it("carries held salary forward and permits it to be paid in a later month", () => {

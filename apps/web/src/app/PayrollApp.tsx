@@ -26,6 +26,7 @@ import { PayrollEntryForm } from "../features/payroll/PayrollEntryForm.js";
 import { PayrollReport } from "../features/payroll/PayrollReport.js";
 import { AnnualReportPage } from "../features/annual/AnnualReportPage.js";
 import { formatMoney, money } from "../lib/format-money.js";
+import { menderSalary, shiftSalary } from "../lib/payroll-salary.js";
 import type {
   FieldErrors,
   Form,
@@ -55,28 +56,6 @@ const emptyForm: Form = {
 const messageDismissDelay = 5000;
 
 const dayTotalValidationMessage = "Shift days must be equal to total days.";
-
-function hundredths(value: string) {
-  if (!/^(?:\d{1,12}(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return 0n;
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole || "0") * 100n + BigInt((fraction + "00").slice(0, 2));
-}
-
-function menderSalary(metres: string, rate: string) {
-  return Number((hundredths(metres) * hundredths(rate) + 5000n) / 10000n) / 100;
-}
-
-function shiftSalary(form: Form) {
-  // Multiply day hundredths by rate paise, then round the combined salary once.
-  return (
-    Number(
-      (hundredths(form.shift8Days) * hundredths(form.shift8Rate) +
-        hundredths(form.shift12Days) * hundredths(form.shift12Rate) +
-        50n) /
-        100n,
-    ) / 100
-  );
-}
 
 function payrollErrors(
   form: Form,
