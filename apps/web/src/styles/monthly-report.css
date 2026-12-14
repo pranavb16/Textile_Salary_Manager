@@ -16,8 +16,8 @@
 .monthly-report-section .table-wrap .empty-row{text-align:center}
 
 @media screen{
-  /* Keep the empty Sign column compact and align Edit with the other headings. */
-  .monthly-report-section{--sign-width:6%;--worker-width:16%;--salary-width:11%;--payment-width:10%;--opening-width:11%}
+  /* Use the signature column's space for worker names while viewing the report. */
+  .monthly-report-section{--worker-width:22%;--salary-width:11%;--payment-width:10%;--opening-width:11%}
   /* Inset the worker heading and names equally from the panel edge. */
   .monthly-report-section .table-wrap :is(th,td):first-child{padding-left:22px}
   .monthly-report-section .table-wrap .screen-only{text-align:left}

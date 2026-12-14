@@ -45,10 +45,10 @@
 @media(max-width:740px){.report-actions{flex-wrap:nowrap;gap:6px}}
 @media print{.report-actions{display:none!important}}
 
-/* Blank signature cells are shared by the on-screen and printed reports. */
-.report-section .signature-column{min-width:140px}
+/* Keep signature cells available only for printed reports and saved PDFs. */
+.report-section .signature-column{display:none}
 @media print{
-  .report-section .signature-column{min-width:0;width:16%!important}
+  .report-section .signature-column{display:table-cell;min-width:0;width:16%!important}
   .report-section tbody tr{break-inside:avoid;height:12mm}
   .annual-total-row{height:auto!important}
 }
