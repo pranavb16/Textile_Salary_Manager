@@ -1,9 +1,9 @@
-import type { AnnualReportData, RecordRow } from "../types.js";
+import type { AnnualReportData, MonthlyReportRow } from "../types.js";
 
 type Cell = string | number | null;
 export type ExcelReport = { title: string; subtitle?: string; filename: string; headers: string[]; rows: Cell[][]; moneyColumns: number[]; wholeMoneyColumns?: number[]; totals?: Cell[] };
 
-export function monthlyExcelReport(title: string, records: RecordRow[]): ExcelReport {
+export function monthlyExcelReport(title: string, records: MonthlyReportRow[]): ExcelReport {
   return {
     title, filename: `Monthly report - ${title}`,
     headers: ["Worker name", "Employee code", "Days", "8h days", "12h days", "Salary earned", "Cash paid", "Bank paid", "Opening advance", "New advance issued", "Closing advance"],

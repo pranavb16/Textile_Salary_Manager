@@ -27,6 +27,10 @@ export type RecordRow = {
   closingBalance: string;
   employee: { id: number; name: string; employeeCode?: string | null };
 };
+// Advance-only report rows have no saved payroll ID and cannot be updated as payroll.
+export type AdvanceOnlyReportRow = Omit<RecordRow, "id"> & { id: null };
+export type MonthlyReportRow = RecordRow | AdvanceOnlyReportRow;
+
 export type Form = {
   employeeId: string;
   isMender: boolean;

@@ -3,6 +3,70 @@ import { test } from "node:test";
 import ExcelJS from "exceljs";
 import { annualExcelReport, createReportWorkbook, monthlyExcelReport } from "../apps/web/src/lib/export-report.ts";
 import { formatWholeMoney } from "../apps/web/src/lib/format-money.ts";
+import { buildMonthlyReportRows } from "../apps/web/src/lib/monthly-report.ts";
+
+function advanceWorker(overrides = {}) {
+  return { id: 7, name: "Advance Worker", employeeCode: "EMP-7", unitId: 1, startingAdvanceBalance: "10000", ...overrides };
+}
+
+test("monthly reports include a worker's starting advance without a saved payroll", async () => {
+  const rows = buildMonthlyReportRows([], [advanceWorker()], "2026-12");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, null);
+  assert.equal(rows[0].employeeId, 7);
+  assert.equal(rows[0].period, "2026-12-01T00:00:00.000Z");
+  assert.equal(rows[0].openingBalance, "10000");
+  assert.equal(rows[0].closingBalance, "10000");
+  for (const field of ["salaryEarned", "cashPaid", "bankPaid", "advanceRequested"]) assert.equal(rows[0][field], "0");
+  for (const field of ["totalDays", "shift8Days", "shift12Days"]) assert.equal(rows[0][field], 0);
+
+  const data = monthlyExcelReport("December", rows);
+  assert.deepEqual(data.rows[0].slice(5), [0, 0, 0, 10000, 0, 10000]);
+  const workbook = await createReportWorkbook(data);
+  const restored = new ExcelJS.Workbook();
+  await restored.xlsx.load(await workbook.xlsx.writeBuffer());
+  assert.equal(restored.worksheets[0].getCell("I4").value, 10000);
+  assert.equal(restored.worksheets[0].getCell("K4").value, 10000);
+  assert.equal(restored.worksheets[0].getCell("F4").value, 0);
+});
+
+test("advance rows use the selected month's carried balance and omit settled advances", () => {
+  const rows = buildMonthlyReportRows([], [
+    advanceWorker({ id: 1, openingBalance: "2500.50" }),
+    advanceWorker({ id: 2, openingBalance: "0" }),
+    advanceWorker({ id: 3, openingBalance: "-500" }),
+    advanceWorker({ id: 4, startingAdvanceBalance: "0" }),
+    advanceWorker({ id: 5, openingBalance: "invalid" }),
+  ], "2026-12");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].employeeId, 1);
+  assert.equal(rows[0].openingBalance, "2500.50");
+  assert.equal(rows[0].closingBalance, "2500.50");
+});
+
+test("saved payroll replaces the advance-only row and remains the source of its balances", () => {
+  const worker = advanceWorker();
+  const [advanceRow] = buildMonthlyReportRows([], [worker], "2026-12");
+  const saved = { ...advanceRow, id: 10, totalDays: 1, shift8Days: 1, salaryEarned: "5000", cashPaid: "3000", closingBalance: "8000" };
+  const rows = buildMonthlyReportRows([saved], [worker], "2026-12");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0], saved);
+  assert.equal(rows[0].closingBalance, "8000");
+  // A retained worker's saved payroll must still appear when they are no longer active.
+  assert.deepEqual(buildMonthlyReportRows([saved], [], "2026-12"), [saved]);
+});
+
+test("monthly report merges workers alphabetically without mutating saved data", () => {
+  const worker = advanceWorker({ name: "Zara" });
+  const saved = { ...buildMonthlyReportRows([], [worker], "2026-12")[0], id: 10 };
+  const records = Object.freeze([Object.freeze(saved)]);
+  const employees = Object.freeze([Object.freeze(advanceWorker({ id: 8, name: "Asha" }))]);
+  const rows = buildMonthlyReportRows(records, employees, "2026-12");
+  assert.deepEqual(rows.map((row) => row.employee.name), ["Asha", "Zara"]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0], saved);
+  assert.equal(rows.reduce((sum, row) => sum + Number(row.salaryEarned), 0), 0);
+});
 
 function report(rates, totalRate) {
   const amounts = { salaryEarned: "8100.00", diwaliBonus: "891.00", earnedLeaveSalary: "0.00", closingAdvance: "0.00", finalBonus: "891" };

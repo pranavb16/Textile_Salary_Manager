@@ -27,11 +27,13 @@ import { PayrollReport } from "../features/payroll/PayrollReport.js";
 import { AnnualReportPage } from "../features/annual/AnnualReportPage.js";
 import { formatMoney, money } from "../lib/format-money.js";
 import { menderSalary, shiftSalary } from "../lib/payroll-salary.js";
+import { buildMonthlyReportRows } from "../lib/monthly-report.js";
 import type {
   FieldErrors,
   Form,
   FormField,
   RecordRow,
+  MonthlyReportRow,
   Employee,
   Unit,
 } from "../types.js";
@@ -218,6 +220,7 @@ export default function PayrollApp({
     return () => window.clearTimeout(timeout);
   }, [error]);
 
+  const monthlyReportRows = useMemo(() => buildMonthlyReportRows(records, employees, period), [records, employees, period]);
   const selectedEmployee = employees.find(
     (employee) => String(employee.id) === form.employeeId,
   );
@@ -398,8 +401,13 @@ export default function PayrollApp({
     }
   }
 
-  function editPayroll(row: RecordRow) {
-    loadPayrollIntoForm(row);
+  function editPayroll(row: MonthlyReportRow) {
+    if (row.id === null) {
+      resetForm();
+      setForm({ ...emptyForm, employeeId: String(row.employeeId) });
+    } else {
+      loadPayrollIntoForm(row);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -529,7 +537,7 @@ export default function PayrollApp({
               unitSelected={Boolean(unitId)}
               title={reportTitle}
               records={
-                loadedPayrollKey === `${unitId}:${period}` ? records : []
+                loadedPayrollKey === `${unitId}:${period}` ? monthlyReportRows : []
               }
               onPrint={() => window.print()}
               onEdit={editPayroll}
