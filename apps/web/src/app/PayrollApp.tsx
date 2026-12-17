@@ -104,6 +104,8 @@ export default function PayrollApp({
   const [chooseWorker, setChooseWorker] = useState(false);
   const [manageData, setManageData] = useState(false);
   const [workerBusy, setWorkerBusy] = useState(false);
+  const employeeNameInputRef = useRef<HTMLInputElement>(null);
+  const focusNextWorker = useRef(false);
   const [unitName, setUnitName] = useState("");
   const [unitNameTouched, setUnitNameTouched] = useState(false);
   const [unitNameSubmitted, setUnitNameSubmitted] = useState(false);
@@ -122,6 +124,12 @@ export default function PayrollApp({
     {},
   );
   const [submitted, setSubmitted] = useState(false);
+  useEffect(() => {
+    if (manageData && !workerBusy && focusNextWorker.current) {
+      focusNextWorker.current = false;
+      employeeNameInputRef.current?.focus();
+    }
+  }, [manageData, workerBusy]);
   const showDayTotalMismatch =
     submitted || Boolean(touched.shift8Days || touched.shift12Days);
   const fieldErrors = payrollErrors(form, period, showDayTotalMismatch);
@@ -260,7 +268,7 @@ export default function PayrollApp({
     setTouched({});
     setSubmitted(false);
   }
-  function closeManageDialog(clearError = false) {
+  function closeManageDialog() {
     if (workerBusy) return;
     setManageData(false);
     setUnitNameTouched(false);
@@ -269,7 +277,9 @@ export default function PayrollApp({
     setEmployeeCodeTouched(false);
     setEmployeeStartingBalanceTouched(false);
     setEmployeeSubmitted(false);
-    if (clearError) setError("");
+    setNotice("");
+    focusNextWorker.current = false;
+    setError("");
   }
 
   async function savePayroll(event: React.FormEvent<HTMLFormElement>) {
@@ -298,29 +308,34 @@ export default function PayrollApp({
 
   async function addUnit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (workerBusy) return;
     setError("");
+    setNotice("");
     setUnitNameSubmitted(true);
     const result = createUnitSchema.safeParse({ name: unitName });
     if (!result.success) return;
+    setWorkerBusy(true);
     try {
       const createdUnit = await createUnit(result.data);
       setUnitName("");
       setUnitNameTouched(false);
       setUnitNameSubmitted(false);
       setUnitId(String(createdUnit.id));
+      resetForm();
       await reload();
       setNotice("Unit added. You can now add workers to it.");
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not add the unit.",
       );
-      closeManageDialog();
-    }
+    } finally { setWorkerBusy(false); }
   }
 
   async function addEmployee(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (workerBusy) return;
     setError("");
+    setNotice("");
     setEmployeeSubmitted(true);
     setUnitNameTouched(false);
     setUnitNameSubmitted(false);
@@ -333,21 +348,25 @@ export default function PayrollApp({
         : {}),
     });
     if (!result.success) return;
+    setWorkerBusy(true);
     try {
       await createEmployee(result.data);
-      // Close and reset validation before clearing fields and refreshing the worker list.
-      closeManageDialog();
+      // Reset validation together with the fields to prepare a fresh worker entry.
+      setEmployeeNameTouched(false);
+      setEmployeeCodeTouched(false);
+      setEmployeeStartingBalanceTouched(false);
+      setEmployeeSubmitted(false);
       setEmployeeName("");
       setEmployeeCode("");
       setEmployeeStartingBalance("");
       await reload();
-      setNotice("Worker added to this unit.");
+      setNotice(`Worker ${result.data.name} added to this unit.`);
+      focusNextWorker.current = true;
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not add the worker.",
       );
-      closeManageDialog();
-    }
+    } finally { setWorkerBusy(false); }
   }
 
   function loadPayrollIntoForm(row: RecordRow) {
@@ -490,17 +509,17 @@ export default function PayrollApp({
             </div>
             <button
               className="button button-outline new-entry"
-              onClick={() => setManageData(true)}
+              onClick={() => { setError(""); setNotice(""); setManageData(true); }}
             >
               <UsersRound size={17} /> Manage units &amp; workers
             </button>
           </section>
-          {error && (
+          {error && !manageData && (
             <div className="alert alert-error" role="alert">
               {error}
             </div>
           )}
-          {notice && (
+          {notice && !manageData && (
             <div className="alert alert-success" role="status">
               {notice}
             </div>
@@ -564,6 +583,9 @@ export default function PayrollApp({
       <ManageDataDialog
         open={manageData}
         busy={workerBusy}
+        notice={notice}
+        error={error}
+        employeeNameInputRef={employeeNameInputRef}
         units={units}
         unitId={unitId}
         unitName={unitName}

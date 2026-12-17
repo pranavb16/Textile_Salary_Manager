@@ -1,4 +1,6 @@
 import { X } from "lucide-react";
+import { useRef } from "react";
+import { useDialogFocus } from "./useDialogFocus.js";
 import type { Employee } from "../types.js";
 import { formatMoney } from "../lib/format-money.js";
 
@@ -13,6 +15,8 @@ export function WorkerPicker({
   onClose: () => void;
   onSelect: (employee: Employee) => void;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus(open, dialogRef, onClose, ".worker-option");
   if (!open) return null;
   return (
     <div
@@ -23,6 +27,8 @@ export function WorkerPicker({
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         className="modal"
         role="dialog"
         aria-modal="true"
